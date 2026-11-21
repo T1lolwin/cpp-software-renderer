@@ -6,8 +6,11 @@
 #include <iostream>
 #include <filesystem>
 #include <cstring>
+#include <cstdint>
+#define NOMINMAX
+#include <windows.h>
 
-enum class ShadingMode 
+enum class ShadingMode
 {
     GOUROUD,
     PHONG
@@ -35,7 +38,7 @@ vec3 barycentric(vec2 A, vec2 B, vec2 C, vec2 P) {
 void line_naive(int x0, int y0, int x1, int y1, TGAImage &image, const TGAColor &color) {
     float m = (y1 - y0) / static_cast<float>(x1 - x0);
     float temp;
-    if (abs(m) < 1) 
+    if (abs(m) < 1)
     {
         image.set(x0, y0, color);
         for (int i = x0+1; i <= x1; ++i)
@@ -158,16 +161,16 @@ void line_bresenham(int x0, int y0, int x1, int y1, TGAImage& image, const TGACo
 */
 
 void line_bresenham(int x0, int y0, int x1, int y1, TGAImage& image, const TGAColor& color) {
-    bool steep = false;    
+    bool steep = false;
 
-    if (std::abs(y1 - y0) > std::abs(x1 - x0)) 
+    if (std::abs(y1 - y0) > std::abs(x1 - x0))
     {
         std::swap(x0, y0);
         std::swap(x1, y1);
         steep = true;
     }
 
-    if (x1 < x0) 
+    if (x1 < x0)
     {
         std::swap(x0, x1);
         std::swap(y0, y1);
@@ -180,7 +183,7 @@ void line_bresenham(int x0, int y0, int x1, int y1, TGAImage& image, const TGACo
     int derror2 = 2 * dy;
 
     int y_step = (y1 > y0) ? 1 : -1;
-   
+
     for (int i = x0; i <= x1; ++i)
     {
         if (!steep)
@@ -198,7 +201,7 @@ void line_bresenham(int x0, int y0, int x1, int y1, TGAImage& image, const TGACo
             y += y_step;
             error2 -= 2 * dx;
         }
-    }    
+    }
 }
 
 void triangle(
@@ -210,7 +213,8 @@ void triangle(
     float clip_w0, float clip_w1, float clip_w2,
     vec3 view0, vec3 view1, vec3 view2,
     ShadingMode mode,
-    TGAImage& image, std::vector<float>& zbuffer
+    std::vector<uint8_t>& framebuffer, int width, int height,
+    std::vector<float>& zbuffer
 ) {
     int minX = std::min({ (int)t0.x, (int)t1.x, (int)t2.x });
     int maxX = std::max({ (int)t0.x, (int)t1.x, (int)t2.x });
@@ -219,12 +223,12 @@ void triangle(
 
     if (minX < 0) minX = 0;
     if (minY < 0) minY = 0;
-    if (maxX > image.width()) maxX = image.width()-1;
-    if (maxY > image.height()) maxY = image.height()-1;
+    if (maxX >= width) maxX = width - 1;
+    if (maxY >= height) maxY = height - 1;
 
-    float ambient = 0.1; 
+    float ambient = 0.1;
     float invw0 = 1 / clip_w0;  float invw1 = 1 / clip_w1;  float invw2 = 1 / clip_w2;
- 
+
     for (int x = minX; x <= maxX; ++x)
     {
         for (int y = minY; y <= maxY; ++y)
@@ -234,13 +238,13 @@ void triangle(
 
             if (bc.x < 0 || bc.y < 0 || bc.z < 0) continue;
 
-            int idx = x + y * image.width();
+            int idx = x + y * width;
             float pz = bc.x * w0.z + bc.y * w1.z + bc.z * w2.z;
             if (zbuffer[idx] >= pz) continue;
 
             vec3 np = bc.x * n0 + bc.y * n1 + bc.z * n2;
             np = normalized(np);
-            
+
             vec2 uw = bc.x * uv0 * invw0 + bc.y * uv1 * invw1 + bc.z * uv2 * invw2;
             float invw = bc.x * invw0 + bc.y * invw1 + bc.z * invw2;
             vec2 uv_p = uw / invw;
@@ -260,23 +264,23 @@ void triangle(
 
             vec3 n_final = normalized(n_tangent.x * T + n_tangent.y * B + n_tangent.z * np);
 
-   
+
             float ity = 0;
 
-            if (mode == ShadingMode::GOUROUD) 
+            if (mode == ShadingMode::GOUROUD)
             {
                 ity = bc.x * ity0 + bc.y * ity1 + bc.z * ity2;
             }
             else
             {
-                float IdotN = ( - 1 * light_dir.x) * n_final.x + (-1*light_dir.y) * n_final.y + (-1*light_dir.z) * n_final.z;
+                float IdotN = (-1 * light_dir.x) * n_final.x + (-1 * light_dir.y) * n_final.y + (-1 * light_dir.z) * n_final.z;
 
                 float diffuse = std::clamp(IdotN, 0.0f, 1.0f);;
 
                 vec3 reflect = normalized(light_dir + 2 * (IdotN)*n_final);
                 float specular = reflect.x * cameravec.x + reflect.y * cameravec.y + reflect.z * cameravec.z;
                 specular = std::pow(std::clamp(specular, 0.0f, 1.0f), 32);
-                
+
 
                 ity = ambient + 0.7 * diffuse + 0.5 * specular; // 1超えないように仮の係数をかける
             }
@@ -286,21 +290,22 @@ void triangle(
             uint8_t b = std::clamp(tex_color.bgra[0] * ity, 0.0f, 255.0f);
             uint8_t g = std::clamp(tex_color.bgra[1] * ity, 0.0f, 255.0f);
             uint8_t r = std::clamp(tex_color.bgra[2] * ity, 0.0f, 255.0f);
-            
-            TGAColor face_color = {b, g, r, 255};
-     
 
-           
-            image.set(x, y, face_color);
+
+            int pixel_idx = idx * 4;
+            framebuffer[pixel_idx + 0] = b;
+            framebuffer[pixel_idx + 1] = g;
+            framebuffer[pixel_idx + 2] = r;
+            framebuffer[pixel_idx + 3] = 255;
             zbuffer[idx] = pz;
-            
-            
+
+
         }
     }
 }
 
 mat<4, 4> lookat(vec3 eye, vec3 center, vec3 up) {
-    vec3 z = normalized(eye-center);
+    vec3 z = normalized(eye - center);
     vec3 x = normalized(cross(up, z));
     vec3 y = normalized(cross(z, x));
 
@@ -313,7 +318,7 @@ mat<4, 4> lookat(vec3 eye, vec3 center, vec3 up) {
         Tr[i][i] = 1.0f;
     }
 
-    for (int i = 0; i < 3; i++) 
+    for (int i = 0; i < 3; i++)
     {
         Minv[0][i] = x[i];
         Minv[1][i] = y[i];
@@ -325,6 +330,16 @@ mat<4, 4> lookat(vec3 eye, vec3 center, vec3 up) {
     return Minv * Tr;
 }
 
+LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (msg == WM_DESTROY)
+    {
+        PostQuitMessage(0); // xボタンでループおわり
+        return 0;
+    }
+    return DefWindowProc(hwnd, msg, wParam, lParam);
+}
+
 int main(int argc, char** argv) {
     namespace fs = std::filesystem;
     while (!fs::exists("obj") && fs::current_path().has_parent_path() && fs::current_path() != fs::current_path().root_path())
@@ -334,31 +349,54 @@ int main(int argc, char** argv) {
 
     constexpr int width = 1000;
     constexpr int height = 1000;
-    TGAImage framebuffer(width, height, TGAImage::RGB);
+
+    // WNDCLASSを登録
+    HINSTANCE hInstance = GetModuleHandle(nullptr);
+    WNDCLASS wc = {};
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = hInstance;
+    wc.lpszClassName = TEXT("TinyRendererWindow");
+    RegisterClass(&wc);
+
+    // windowを作製して表示
+    HWND hwnd = CreateWindowEx(
+        0, wc.lpszClassName, TEXT("test"),
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        CW_USEDEFAULT, CW_USEDEFAULT, width, height,
+        nullptr, nullptr, hInstance, nullptr
+    );
+
+    // framebuffer用意
+    std::vector<uint8_t> framebuffer(width * height * 4, 0);
 
     std::vector<float> zbuffer(width * height, -std::numeric_limits<float>::max());
 
-    std::vector<std::string> model_path = { 
-        "obj/african_head/african_head.obj", 
-        "obj/african_head/african_head_eye_inner.obj" 
+    std::vector<std::string> model_path = {
+        "obj/african_head/african_head.obj",
+        "obj/african_head/african_head_eye_inner.obj"
     };
     if (argc >= 2) model_path = { argv[1] };
+
+    std::vector<Model*> models;
+    for (const std::string& path : model_path) {
+        models.push_back(new Model(path.c_str()));
+    }
 
     //TGAImage diffuse_map;
     //TGAImage normal_map;
     //diffuse_map.read_tga_file("obj/african_head/african_head_diffuse.tga");
     //normal_map.read_tga_file("obj/african_head/african_head_nm_tangent.tga");
 
-    ShadingMode mode = ShadingMode::PHONG;  
-    
-    
-    vec3 light_dir = normalized(vec3 { 0.0f, 0.0f, -1.0f });
+    ShadingMode mode = ShadingMode::PHONG;
+
+
+    vec3 light_dir = normalized(vec3{ 0.0f, 0.0f, -1.0f });
 
     vec3 eye = { 1.0f, 1.0f, 3.0f }; // camera's position
-    vec3 center = {0.0f, 0.0f, 0.0f}; // target's position
-    vec3 up = {0.0f, 1.0f, 0.0f};
+    vec3 center = { 0.0f, 0.0f, 0.0f }; // target's position
+    vec3 up = { 0.0f, 1.0f, 0.0f };
 
-    vec3 cameravec = {0.0f, 0.0f, 1.0f};
+    vec3 cameravec = { 0.0f, 0.0f, 1.0f };
 
     mat<4, 4> ModelView = lookat(eye, center, up);
     mat<4, 4> Projection = {};
@@ -371,74 +409,114 @@ int main(int argc, char** argv) {
     float c = norm(eye - center); // c - z
     Projection[3][2] = -1.0f / c; // Perspective Projection : 透視図法
 
-    for (const std::string& path : model_path) {
-        Model* model = new Model(path.c_str());
 
-        for (int i = 0; i < model->nfaces(); i++)
+    BITMAPINFO bmi = {};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = width;
+    bmi.bmiHeader.biHeight = height;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    HDC hdc = GetDC(hwnd);
+
+    // mainループ
+    MSG msg = {};
+    bool running = true;
+    int frame_count = 0;
+
+    while (running) 
+    {
+        while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
         {
-
-            vec2 screen_coords[3]; // coordinate : 座標
-            vec3 view_coords[3];
-            vec2 uvs[3];
-            vec3 ndc_coords[3];
-            float intensity[3]; //gouroud
-            float w_coords[3];
-            vec3 normals[3]; // phong
-
-            for (int j = 0; j < 3; j++)
-            {
-                vec4 v = model->vert(i, j);
-                vec4 n_local = model->normal(i, j);
-                uvs[j] = model->uv(i, j);
-                n_local[3] = 0.0f;
-
-                vec3 n = normalized((ModelView * n_local).xyz());
-
-                normals[j] = n;
-                intensity[j] = std::clamp(n * -1 * light_dir, 0.0, 1.0);
-
-                vec4 view_v = ModelView * v;
-                view_coords[j] = view_v.xyz();
-
-                vec4 clip_coords = Projection * view_v;
-                w_coords[j] = clip_coords.w;
-
-                vec3 ndc = {
-                    clip_coords.x / clip_coords.w,
-                    clip_coords.y / clip_coords.w,
-                    clip_coords.z / clip_coords.w
-                };
-
-                ndc_coords[j] = ndc;
-
-                screen_coords[j].x = (ndc.x + 1.f) * width / 2.f;
-                screen_coords[j].y = (ndc.y + 1.f) * height / 2.f;
-            }
-
-            vec3 edge1 = ndc_coords[2] - ndc_coords[0];
-            vec3 edge2 = ndc_coords[1] - ndc_coords[0];
-
-            if (cross(edge1, edge2).z < 0)
-            {
-                triangle(
-                    screen_coords[0], screen_coords[1], screen_coords[2],
-                    ndc_coords[0], ndc_coords[1], ndc_coords[2],
-                    intensity[0], intensity[1], intensity[2],
-                    normals[0], normals[1], normals[2], light_dir, cameravec,
-                    uvs[0], uvs[1], uvs[2], model,
-                    w_coords[0], w_coords[1], w_coords[2],
-                    view_coords[0], view_coords[1], view_coords[2],
-                    mode,
-                    framebuffer, zbuffer
-                );
-            }
+            if (msg.message == WM_QUIT) running = false;
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
         }
+
+        std::fill(framebuffer.begin(), framebuffer.end(), 0);
+        std::fill(zbuffer.begin(), zbuffer.end(), -std::numeric_limits<float>::max());
+
+        for (const Model* model : models) {
+
+
+            for (int i = 0; i < model->nfaces(); i++)
+            {
+
+                vec2 screen_coords[3]; // coordinate : 座標
+                vec3 view_coords[3];
+                vec2 uvs[3];
+                vec3 ndc_coords[3];
+                float intensity[3]; //gouroud
+                float w_coords[3];
+                vec3 normals[3]; // phong
+
+                for (int j = 0; j < 3; j++)
+                {
+                    vec4 v = model->vert(i, j);
+                    vec4 n_local = model->normal(i, j);
+                    uvs[j] = model->uv(i, j);
+                    n_local[3] = 0.0f;
+
+                    vec3 n = normalized((ModelView * n_local).xyz());
+
+                    normals[j] = n;
+                    intensity[j] = std::clamp(n * -1 * light_dir, 0.0, 1.0);
+
+                    vec4 view_v = ModelView * v;
+                    view_coords[j] = view_v.xyz();
+
+                    vec4 clip_coords = Projection * view_v;
+                    w_coords[j] = clip_coords.w;
+
+                    vec3 ndc = {
+                        clip_coords.x / clip_coords.w,
+                        clip_coords.y / clip_coords.w,
+                        clip_coords.z / clip_coords.w
+                    };
+
+                    ndc_coords[j] = ndc;
+
+                    screen_coords[j].x = (ndc.x + 1.f) * width / 2.f;
+                    screen_coords[j].y = (ndc.y + 1.f) * height / 2.f;
+                }
+
+                vec3 edge1 = ndc_coords[2] - ndc_coords[0];
+                vec3 edge2 = ndc_coords[1] - ndc_coords[0];
+
+                if (cross(edge1, edge2).z < 0)
+                {
+                    triangle(
+                        screen_coords[0], screen_coords[1], screen_coords[2],
+                        ndc_coords[0], ndc_coords[1], ndc_coords[2],
+                        intensity[0], intensity[1], intensity[2],
+                        normals[0], normals[1], normals[2], light_dir, cameravec,
+                        uvs[0], uvs[1], uvs[2], model,
+                        w_coords[0], w_coords[1], w_coords[2],
+                        view_coords[0], view_coords[1], view_coords[2],
+                        mode,
+                        framebuffer, width, height, zbuffer
+                    );
+                }
+            }
+
+
+        }
+
+        StretchDIBits(
+            hdc,
+            0, 0, width, height,
+            0, 0, width, height,
+            framebuffer.data(), &bmi, DIB_RGB_COLORS, SRCCOPY
+        );
+
+    }
+
+    for (Model* model : models)
+    {
         delete model;
     }
-    
+    ReleaseDC(hwnd, hdc);
 
-    
-
-    framebuffer.write_tga_file("framebuffer_nm.tga");
     return 0;
 }
