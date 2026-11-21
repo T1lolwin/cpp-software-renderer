@@ -9,6 +9,7 @@
 #include <cstdint>
 #define NOMINMAX
 #include <windows.h>
+#include <windowsx.h>
 
 enum class ShadingMode
 {
@@ -21,6 +22,12 @@ constexpr TGAColor green = { 0, 255,   0, 255 };
 constexpr TGAColor red = { 0,   0, 255, 255 };
 constexpr TGAColor blue = { 255, 128,  64, 255 };
 constexpr TGAColor yellow = { 0, 200, 255, 255 };
+
+float yaw = 0.3f;
+float pitch = 0.3f;
+float radius = 3.2f;
+bool is_dragging = false;
+int last_x = 0, last_y = 0;
 
 vec3 barycentric(vec2 A, vec2 B, vec2 C, vec2 P) {
     float denom = (B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y);
@@ -337,6 +344,51 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         PostQuitMessage(0); // xボタンでループおわり
         return 0;
     }
+
+    switch (msg)
+    {
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+        is_dragging = true;
+        last_x = GET_X_LPARAM(lParam);
+        last_y = GET_Y_LPARAM(lParam);
+        SetCapture(hwnd); // 画面外も追跡
+        return 0;
+
+    case WM_LBUTTONUP:
+        is_dragging = false;
+        ReleaseCapture();
+        return 0;
+
+    case WM_MOUSEMOVE:
+        if (is_dragging)
+        {
+            int x = GET_X_LPARAM(lParam);
+            int y = GET_Y_LPARAM(lParam);
+            int dx = x - last_x;
+            int dy = y - last_y;
+
+            yaw -= dx * 0.005f;
+            pitch += dy * 0.005f;
+            pitch = std::clamp(pitch, -1.5f, 1.5f);
+
+            last_x = x;
+            last_y = y;
+        }
+        return 0;
+
+    case WM_MOUSEWHEEL: 
+    {
+        int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+        radius -= (delta / 120.0f) * 0.3f;
+        radius = std::clamp(radius, 1.2f, 10.0f);
+        return 0;
+    }
+    }
+
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
 
@@ -392,22 +444,17 @@ int main(int argc, char** argv) {
 
     vec3 light_dir = normalized(vec3{ 0.0f, 0.0f, -1.0f });
 
-    vec3 eye = { 1.0f, 1.0f, 3.0f }; // camera's position
     vec3 center = { 0.0f, 0.0f, 0.0f }; // target's position
     vec3 up = { 0.0f, 1.0f, 0.0f };
 
     vec3 cameravec = { 0.0f, 0.0f, 1.0f };
 
-    mat<4, 4> ModelView = lookat(eye, center, up);
     mat<4, 4> Projection = {};
 
     for (int i = 0; i < 4; ++i)
     {
         Projection[i][i] = 1.0f;
     }
-
-    float c = norm(eye - center); // c - z
-    Projection[3][2] = -1.0f / c; // Perspective Projection : 透視図法
 
 
     BITMAPINFO bmi = {};
@@ -436,6 +483,16 @@ int main(int argc, char** argv) {
 
         std::fill(framebuffer.begin(), framebuffer.end(), 0);
         std::fill(zbuffer.begin(), zbuffer.end(), -std::numeric_limits<float>::max());
+
+        vec3 eye; // camera's position
+        eye.x = center.x + radius * cos(pitch) * sin(yaw);
+        eye.y = center.y + radius * sin(pitch);
+        eye.z = center.z + radius * cos(pitch) * cos(yaw);
+
+        mat<4, 4> ModelView = lookat(eye, center, up);
+
+        float c = norm(eye - center); // c - z
+        Projection[3][2] = -1.0f / c; // Perspective Projection : 透視図法
 
         for (const Model* model : models) {
 
