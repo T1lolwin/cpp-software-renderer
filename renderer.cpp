@@ -204,3 +204,64 @@ mat<4, 4> lookat(vec3 eye, vec3 center, vec3 up) {
 
     return Minv * Tr;
 }
+
+void RenderScene(
+    const std::vector<std::unique_ptr<Model>>& models,
+    const mat<4, 4>& ModelView,
+    const mat<4, 4>& Projection,
+    float zoom,
+    const RenderUniform& uniform,
+    std::vector<uint8_t>& framebuffer,
+    std::vector<float>& zbuffer,
+    int width, int height) 
+{
+    VertexOut v_out[3];
+    for (const auto& model : models) {
+        for (int i = 0; i < model->nfaces(); i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                vec4 v = model->vert(i, j);
+                vec4 n_local = model->normal(i, j);
+                v_out[j].uv = model->uv(i, j);
+                n_local[3] = 0.0f;
+
+                vec3 n = normalized((ModelView * n_local).xyz());
+                v_out[j].normal = n;
+
+                v_out[j].intensity = std::clamp(n * -1 * uniform.light_dir, 0.0, 1.0);
+
+                vec4 view_v = ModelView * v;
+                v_out[j].view = view_v.xyz();
+
+                vec4 clip_coords = Projection * view_v;
+                v_out[j].w = clip_coords.w;
+
+                vec3 ndc = {
+                    clip_coords.x / clip_coords.w,
+                    clip_coords.y / clip_coords.w,
+                    clip_coords.z / clip_coords.w
+                };
+
+                v_out[j].ndc = ndc;
+
+                v_out[j].screen.x = (ndc.x * zoom + 1.f) * width / 2.f;
+                v_out[j].screen.y = (ndc.y * zoom + 1.f) * height / 2.f;
+            }
+
+            vec3 edge1 = v_out[2].ndc - v_out[0].ndc;
+            vec3 edge2 = v_out[1].ndc - v_out[0].ndc;
+
+            if (cross(edge1, edge2).z < 0)
+            {
+                triangle(
+                    v_out,
+                    uniform,
+                    model.get(),
+                    framebuffer, width, height,
+                    zbuffer
+                );
+            }
+        }
+    }
+}

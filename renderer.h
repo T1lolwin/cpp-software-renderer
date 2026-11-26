@@ -3,6 +3,7 @@
 #include "model.h"
 #include "geometry.h"
 #include "renderer.h"
+#include <memory>
 
 enum class ShadingMode
 {
@@ -44,3 +45,12 @@ void triangle(
     std::vector<float>& zbuffer
 );
 mat<4, 4> lookat(vec3 eye, vec3 center, vec3 up);
+void RenderScene(
+    const std::vector<std::unique_ptr<Model>>& models,
+    const mat<4, 4>& ModelView,
+    const mat<4, 4>& Projection,
+    float zoom,
+    const RenderUniform& uniform,
+    std::vector<uint8_t>& framebuffer,
+    std::vector<float>& zbuffer,
+    int width, int height);

@@ -57,6 +57,7 @@ void RenderProfile(Profiler& profile, WindowContext& win, Camerainfo& camera, do
 }
 
 void output(const Profiler& profile) {
+    if (profile.s.empty() || profile.o.empty()) return;
     std::vector<frametime> sorted_s = profile.s;
     std::vector<frametime> sorted_o = profile.o;
 
