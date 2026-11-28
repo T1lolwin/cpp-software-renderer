@@ -4,7 +4,7 @@
 #include "profiler.h"
 #include "renderer.h"
 #include <vector>
-#include <filesystem>>
+#include <filesystem>
 #include <string>
 #include <chrono>
 #include <memory>
@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
 
     // framebuffer用意
     std::vector<uint8_t> framebuffer(width * height * 4, 0);
-    std::vector<float> zbuffer(width * height, -std::numeric_limits<float>::max());
+    std::vector<double> zbuffer(width * height, -std::numeric_limits<float>::max());
 
     // モデルぱす
     std::vector<std::string> model_path = {
@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
     Camerainfo camera;
 
 
-    // mainループ
+   
     while (true)
     {
         InputState input = ProcessMessages(); // g_input受け取り

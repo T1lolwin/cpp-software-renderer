@@ -4,13 +4,13 @@
 
 
 vec3 barycentric(vec2 A, vec2 B, vec2 C, vec2 P) {
-    float denom = (B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y);
+    double denom = (B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y);
 
     if (std::abs(denom) < 1e-2) return { -1.f , 1.f, 1.f };
 
-    float alpha = ((B.y - C.y) * (P.x - C.x) + (C.x - B.x) * (P.y - C.y)) / denom;
-    float beta = ((C.y - A.y) * (P.x - C.x) + (A.x - C.x) * (P.y - C.y)) / denom;
-    float gamma = 1.0f - alpha - beta;
+    double alpha = ((B.y - C.y) * (P.x - C.x) + (C.x - B.x) * (P.y - C.y)) / denom;
+    double beta = ((C.y - A.y) * (P.x - C.x) + (A.x - C.x) * (P.y - C.y)) / denom;
+    double gamma = 1.0f - alpha - beta;
 
     return { alpha, beta, gamma };
 }
@@ -70,9 +70,9 @@ TGAColor ShadingPixel(
 
 
     // テクスチャの透視投影補正
-    float invw0 = 1 / v[0].w;  float invw1 = 1 / v[1].w;  float invw2 = 1 / v[2].w;
+    double invw0 = 1 / v[0].w;  double invw1 = 1 / v[1].w;  double invw2 = 1 / v[2].w;
     vec2 uw = bc.x * v[0].uv * invw0 + bc.y * v[1].uv * invw1 + bc.z * v[2].uv * invw2;
-    float invw = bc.x * invw0 + bc.y * invw1 + bc.z * invw2;
+    double invw = bc.x * invw0 + bc.y * invw1 + bc.z * invw2;
     vec2 uv_p = uw / invw;
 
     int tx = std::clamp(static_cast<int>(model->diffuse().width() * uv_p.x), 0, model->diffuse().width() - 1);
@@ -91,8 +91,8 @@ TGAColor ShadingPixel(
     vec3 n_final = normalized(n_tangent.x * T + n_tangent.y * B + n_tangent.z * np);
 
 
-    float ity;
-    float ambient = 0.1; // 環境光の補正の仮の値
+    double ity;
+    double ambient = 0.1; // 環境光の補正の仮の値
 
     if (uniform.mode == ShadingMode::GOUROUD)
     {
@@ -100,19 +100,19 @@ TGAColor ShadingPixel(
     }
     else
     {
-        float IdotN =
+        double IdotN =
             (-1 * uniform.light_dir.x) * n_final.x +
             (-1 * uniform.light_dir.y) * n_final.y +
             (-1 * uniform.light_dir.z) * n_final.z;
 
-        float diffuse = std::clamp(IdotN, 0.0f, 1.0f);;
+        double diffuse = std::clamp(IdotN, 0.0, 1.0);;
 
         vec3 reflect = normalized(uniform.light_dir + 2 * (IdotN)*n_final);
-        float specular =
+        double specular =
             reflect.x * uniform.cameravec.x +
             reflect.y * uniform.cameravec.y +
             reflect.z * uniform.cameravec.z;
-        specular = std::pow(std::clamp(specular, 0.0f, 1.0f), 32);
+        specular = std::pow(std::clamp(specular, 0.0, 1.0), 32);
 
 
         ity = ambient + 0.7 * diffuse + 0.5 * specular; // 1超えないように仮の係数をかける
@@ -120,9 +120,9 @@ TGAColor ShadingPixel(
 
 
     TGAColor tex_color = model->diffuse().get(tx, ty);
-    uint8_t b = std::clamp(tex_color.bgra[0] * ity, 0.0f, 255.0f);
-    uint8_t g = std::clamp(tex_color.bgra[1] * ity, 0.0f, 255.0f);
-    uint8_t r = std::clamp(tex_color.bgra[2] * ity, 0.0f, 255.0f);
+    uint8_t b = static_cast<uint8_t>(std::clamp(tex_color.bgra[0] * ity, 0.0, 255.0));
+    uint8_t g = static_cast<uint8_t>(std::clamp(tex_color.bgra[1] * ity, 0.0, 255.0));
+    uint8_t r = static_cast<uint8_t>(std::clamp(tex_color.bgra[2] * ity, 0.0, 255.0));
     TGAColor color = { b,g,r,255 };
 
     return color;
@@ -134,7 +134,7 @@ void triangle(
     const RenderUniform& uniform,
     const Model* model,
     std::vector<uint8_t>& framebuffer, int width, int height,
-    std::vector<float>& zbuffer
+    std::vector<double>& zbuffer
 ) {
     int minX = std::min({ (int)v[0].screen.x, (int)v[1].screen.x, (int)v[2].screen.x });
     int maxX = std::max({ (int)v[0].screen.x, (int)v[1].screen.x, (int)v[2].screen.x });
@@ -151,7 +151,7 @@ void triangle(
         for (int y = minY; y <= maxY; ++y)
         {
             // バウンディングボックスチェック
-            vec2 p = { x, y };
+            vec2 p = { static_cast<double>(x), static_cast<double>(y) };
             vec3 bc = barycentric(v[0].screen, v[1].screen, v[2].screen, p);
 
             if (bc.x < 0 || bc.y < 0 || bc.z < 0) continue;
@@ -159,7 +159,7 @@ void triangle(
 
             // かリングチェック
             int idx = x + y * width;
-            float pz = bc.x * v[0].ndc.z + bc.y * v[1].ndc.z + bc.z * v[2].ndc.z;
+            double pz = bc.x * v[0].ndc.z + bc.y * v[1].ndc.z + bc.z * v[2].ndc.z;
 
             if (zbuffer[idx] >= pz) continue;
 
@@ -212,7 +212,7 @@ void RenderScene(
     float zoom,
     const RenderUniform& uniform,
     std::vector<uint8_t>& framebuffer,
-    std::vector<float>& zbuffer,
+    std::vector<double>& zbuffer,
     int width, int height) 
 {
     VertexOut v_out[3];
