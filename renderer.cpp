@@ -60,7 +60,7 @@ void line_bresenham(int x0, int y0, int x1, int y1, TGAImage& image, const TGACo
 }
 
 TGAColor ShadingPixel(
-    const VertexOut v[3], vec3 bc,
+    const VertexOut v[3], vec3 bc, vec3 T_flat,
     const Model* model,
     const RenderUniform& uniform
 ) {
@@ -68,6 +68,9 @@ TGAColor ShadingPixel(
     vec3 np = bc.x * v[0].normal + bc.y * v[1].normal + bc.z * v[2].normal;
     np = normalized(np);
 
+    // GramShumit
+    vec3 T = normalized(T_flat - (T_flat * np)*np);
+    vec3 B = cross(np, T);
 
     // テクスチャの透視投影補正
     double invw0 = 1 / v[0].w;  double invw1 = 1 / v[1].w;  double invw2 = 1 / v[2].w;
@@ -79,14 +82,6 @@ TGAColor ShadingPixel(
     int ty = std::clamp(static_cast<int>(model->diffuse().height() * uv_p.y), 0, model->diffuse().height() - 1);
 
     vec3 n_tangent = model->normal(uv_p).xyz();
-
-    mat<3, 3> A = { v[1].view - v[0].view, v[2].view - v[0].view, np };
-    mat<3, 3> AI = A.invert();
-    vec3 u = { v[1].uv.x - v[0].uv.x, v[2].uv.x - v[0].uv.x, 0 };
-    vec3 _v = { v[1].uv.y - v[0].uv.y, v[2].uv.y - v[0].uv.y, 0 };
-
-    vec3 T = normalized(AI * u);
-    vec3 B = normalized(AI * _v);
 
     vec3 n_final = normalized(n_tangent.x * T + n_tangent.y * B + n_tangent.z * np);
 
@@ -146,6 +141,20 @@ void triangle(
     if (maxX >= width) maxX = width - 1;
     if (maxY >= height) maxY = height - 1;
 
+    vec3 T_flat = {1.0, 0.0, 0.0};
+    vec3 e1 = v[1].view - v[0].view;
+    vec3 e2 = v[2].view - v[0].view;
+
+    double u1 = v[1].uv.x - v[0].uv.x;
+    double u2 = v[2].uv.x - v[0].uv.x;
+    double v1 = v[1].uv.y - v[0].uv.y;
+    double v2 = v[2].uv.y - v[0].uv.y;
+
+    double D = u1 * v2 - u2 * v1;
+    if (std::abs(D) < 1e-6) T_flat = normalized((v2*e1 - v1*e2)/D);
+
+
+
     for (int x = minX; x <= maxX; ++x)
     {
         for (int y = minY; y <= maxY; ++y)
@@ -164,7 +173,7 @@ void triangle(
             if (zbuffer[idx] >= pz) continue;
 
             TGAColor color = ShadingPixel(
-                v, bc,
+                v, bc, T_flat,
                 model,
                 uniform
             );
