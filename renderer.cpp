@@ -60,23 +60,14 @@ void line_bresenham(int x0, int y0, int x1, int y1, TGAImage& image, const TGACo
 }
 
 TGAColor ShadingPixel(
-    const VertexOut v[3], vec3 bc, vec3 T_flat,
+    const VertexOut v[3], vec3 bc, vec3 T_flat, vec3 np, vec2 uv_p,
     const Model* model,
     const RenderUniform& uniform
 ) {
-    // 法線補間
-    vec3 np = bc.x * v[0].normal + bc.y * v[1].normal + bc.z * v[2].normal;
-    np = normalized(np);
-
     // GramShumit
     vec3 T = normalized(T_flat - (T_flat * np)*np);
     vec3 B = cross(np, T);
 
-    // テクスチャの透視投影補正
-    double invw0 = 1 / v[0].w;  double invw1 = 1 / v[1].w;  double invw2 = 1 / v[2].w;
-    vec2 uw = bc.x * v[0].uv * invw0 + bc.y * v[1].uv * invw1 + bc.z * v[2].uv * invw2;
-    double invw = bc.x * invw0 + bc.y * invw1 + bc.z * invw2;
-    vec2 uv_p = uw / invw;
 
     int tx = std::clamp(static_cast<int>(model->diffuse().width() * uv_p.x), 0, model->diffuse().width() - 1);
     int ty = std::clamp(static_cast<int>(model->diffuse().height() * uv_p.y), 0, model->diffuse().height() - 1);
@@ -151,9 +142,14 @@ void triangle(
     double v2 = v[2].uv.y - v[0].uv.y;
 
     double D = u1 * v2 - u2 * v1;
-    if (std::abs(D) < 1e-6) T_flat = normalized((v2*e1 - v1*e2)/D);
+    if (std::abs(D) > 1e-6) T_flat = normalized((v2*e1 - v1*e2)/D);
 
-
+    double invw0 = 1 / v[0].w;  
+    double invw1 = 1 / v[1].w;  
+    double invw2 = 1 / v[2].w;
+    vec2 uv0_w = v[0].uv * invw0;
+    vec2 uv1_w = v[1].uv * invw1;
+    vec2 uv2_w = v[2].uv * invw2;
 
     for (int x = minX; x <= maxX; ++x)
     {
@@ -165,15 +161,23 @@ void triangle(
 
             if (bc.x < 0 || bc.y < 0 || bc.z < 0) continue;
 
-
             // かリングチェック
             int idx = x + y * width;
             double pz = bc.x * v[0].ndc.z + bc.y * v[1].ndc.z + bc.z * v[2].ndc.z;
-
             if (zbuffer[idx] >= pz) continue;
 
+            // 法線補間
+            vec3 np = bc.x * v[0].normal + bc.y * v[1].normal + bc.z * v[2].normal;
+            np = normalized(np);
+
+            // テクスチャの透視投影補正
+            double invw = bc.x * invw0 + bc.y * invw1 + bc.z * invw2;
+            vec2 uw = bc.x * uv0_w + bc.y * uv1_w + bc.z * uv2_w;
+            vec2 uv_p = uw / invw;
+            
+
             TGAColor color = ShadingPixel(
-                v, bc, T_flat,
+                v, bc, T_flat, np, uv_p,
                 model,
                 uniform
             );
