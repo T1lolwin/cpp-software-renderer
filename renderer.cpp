@@ -151,9 +151,9 @@ void triangle(
     vec2 uv1_w = v[1].uv * invw1;
     vec2 uv2_w = v[2].uv * invw2;
 
-    for (int x = minX; x <= maxX; ++x)
+    for (int y = minY; y <= maxY; ++y)
     {
-        for (int y = minY; y <= maxY; ++y)
+        for (int x = minX; x <= maxX; ++x)
         {
             // バウンディングボックスチェック
             vec2 p = { static_cast<double>(x), static_cast<double>(y) };
