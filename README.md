@@ -5,7 +5,7 @@ OpenGL や DirectX などの外部グラフィックスライブラリを一切�
 現代のGPUレンダリングパイプラインの内部構造、低レイヤーのメモリ管理、および**プロファイリングに基づくボトルネック特定とアルゴリズム最適化**を実践・検証するために開発しています。
 
 <p align="center">
-  <img src="assets/screenshot.png" width="460" alt="Render Preview (Tangent Space Normal Mapping + Phong Shading)">
+  <img src="assets/image.png" width="460" alt="Render Preview (Tangent Space Normal Mapping + Phong Shading)">
 </p>
 
 ---
