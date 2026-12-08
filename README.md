@@ -1,3 +1,5 @@
+
+
 # C++ 3D Software Renderer (From Scratch)
 
 OpenGL や DirectX などの外部グラフィックスライブラリを一切使用せず、C++ 標準ライブラリと Win32 API のみでゼロから構築したリアルタイム3Dソフトウェアレンダラ（ラスタライザ）です。
@@ -12,8 +14,11 @@ OpenGL や DirectX などの外部グラフィックスライブラリを一切�
 
 ## 動作デモ・自動ベンチマーク計測 (Demo)
 
-<!-- 録画した .mp4 ファイルを GitHub の README 編集画面にドラッグ＆ドロップして URL を差し替えてください -->
-> *(※ 自動ベンチマーク計測動画は準備中／追加予定)*
+
+https://github.com/user-attachments/assets/b9339606-a52f-420e-829c-ebf7214cbeae
+
+
+> 
 
 ---
 
