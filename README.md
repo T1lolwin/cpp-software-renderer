@@ -103,8 +103,10 @@ https://github.com/user-attachments/assets/b9339606-a52f-420e-829c-ebf7214cbeae
 #### 1. ボトルネックの特定
 3区間プロファイラにより 1フレームの **約 99%（99.14 ms）が `Render` に集中** していることを特定。さらに Visual Studio CPUプロファイラで内部を解析した結果、ピクセルシェーダー（`ShadingPixel`）内で **1ピクセルごとに $3 \times 3$ 行列の逆行列 `A.invert()` を解いている処理** と、透視投影補正・正規化演算が支配的なボトルネックであることを突き止めました。
 
+<br>
+
 #### 2. Step 1: TBN基底計算のプリコンピュート化と直交基底の簡略化（単体 -23.4%）
-接空間法線マッピングの TBN基底（$\mathbf{T}, \mathbf{B}, \mathbf{N}$）の算出を、**「三角形ごとに1回の事前計算」** と **「ピクセルごとの直交化」** に分離し、$3 \times 3$ 逆行列演算を完全に撤廃しました。これにより、**Static で -23.4%（99.14 ms → 75.90 ms）、Orbit で -23.5%（97.24 ms → 74.36 ms）** の短縮と、P99 スパイクの大幅低減（114.22 ms → 80.26 ms）を達成しました。
+接空間法線マッピングの TBN基底（ $`\mathbf{T}, \mathbf{B}, \mathbf{N}`$ ）の算出を、**「三角形ごとに1回の事前計算」** と **「ピクセルごとの直交化」** に分離し、 $`3 \times 3`$ 逆行列演算を完全に撤廃しました。これにより、**Static で -23.4%（99.14 ms → 75.90 ms）、Orbit で -23.5%（97.24 ms → 74.36 ms）** の短縮と、P99 スパイクの大幅低減（114.22 ms → 80.26 ms）を達成しました。
 
 *(※ `Clear` 時間が 0.33 ms → 0.65 ms へ増加したのは、ビルド警告解消の過程で `zbuffer` の型を `float` から `double` に合わせたためであり、今後の `float` 統一フェーズで解消予定です。)*
 
@@ -112,19 +114,23 @@ https://github.com/user-attachments/assets/b9339606-a52f-420e-829c-ebf7214cbeae
 <summary>TBN基底の事前計算・直交化の数式詳細</summary>
 
 **三角形単位の事前計算（ピクセルループ外）**  
-カメラ空間の2辺 $\mathbf{e}_1, \mathbf{e}_2$ と UV差分 $(\Delta u_1, \Delta v_1), (\Delta u_2, \Delta v_2)$ から、法線に依存しない基準接線 $\mathbf{T}_{\text{flat}}$ を三角形につき1回だけ算出（UV縮退時のゼロ割りフォールバック付き）：
+カメラ空間の2辺 $`\mathbf{e}_1, \mathbf{e}_2`$ と UV差分 $`(\Delta u_1, \Delta v_1), (\Delta u_2, \Delta v_2)`$ から、法線に依存しない基準接線 $`\mathbf{T}_{\text{flat}}`$ を三角形につき1回だけ算出（UV縮退時のゼロ割りフォールバック付き）：
 
-$$D = \Delta u_1 \Delta v_2 - \Delta u_2 \Delta v_1, \qquad \mathbf{T}_{\text{flat}} = \text{normalized}\left(\frac{\Delta v_2 \mathbf{e}_1 - \Delta v_1 \mathbf{e}_2}{D}\right)$$
+$`\displaystyle D = \Delta u_1 \Delta v_2 - \Delta u_2 \Delta v_1, \qquad \mathbf{T}_{\text{flat}} = \text{normalized}\left(\frac{\Delta v_2 \mathbf{e}_1 - \Delta v_1 \mathbf{e}_2}{D}\right)`$
 
 **ピクセル単位のグラム・シュミット直交化 & 外積**  
-補間法線 $\mathbf{np}$ と直交する接線 $\mathbf{T}$ をグラム・シュミットの直交化で求め、従接線 $\mathbf{B}$ は互いに直交する単位ベクトル同士の外積で算出（長さ $1 \times 1 \times \sin 90^\circ = 1$ のため `sqrt` / 正規化を削減）：
+補間法線 $`\mathbf{np}`$ と直交する接線 $`\mathbf{T}`$ をグラム・シュミットの直交化で求め、従接線 $`\mathbf{B}`$ は互いに直交する単位ベクトル同士の外積で算出（長さ $`1 \times 1 \times \sin 90^\circ = 1`$ のため `sqrt` / 正規化を削減）：
 
-$$\mathbf{T} = \text{normalized}\Big(\mathbf{T}_{\text{flat}} - (\mathbf{T}_{\text{flat}} \cdot \mathbf{np})\mathbf{np}\Big), \qquad \mathbf{B} = \mathbf{np} \times \mathbf{T}$$
+$`\displaystyle \mathbf{T} = \text{normalized}\Big(\mathbf{T}_{\text{flat}} - (\mathbf{T}_{\text{flat}} \cdot \mathbf{np})\mathbf{np}\Big), \qquad \mathbf{B} = \mathbf{np} \times \mathbf{T}`$
 
 </details>
 
+<br>
+
 #### 3. Step 2: 透視投影補正用逆数 `1 / w` のループ外出し（単体 -5.4% / 累計 -27.6%）
 ピクセルループ内で毎ピクセル実行していた 3頂点分の浮動小数点除算（`1.0 / v[i].w`）を三角形単位（ループ外）の事前計算へ移動。**Static で -4.08 ms（-5.4%）、Orbit で -4.03 ms（-5.4%）** の追加短縮を確認し、累計で約 **27.6〜27.7%** の削減を達成しました。
+
+<br>
 
 #### 4. Step 3: ラスタライズ走査順（`x`/`y`）入れ替えの検証
 フレームバッファの行優先メモリレイアウトに合わせて走査順を外側 `y`・内側 `x` へ変更しましたが、平均描画時間はほぼ誤差〜微増（Static +0.77 ms / Orbit +0.20 ms）にとどまりました（一方、Orbit の P99 は 89.54 ms → 78.30 ms に低下）。  
